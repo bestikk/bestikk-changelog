@@ -72,6 +72,75 @@ test('notes infers the repository URL from an "origin" remote with a trailing sl
   assert.match(stdout, /\[full diff]\(https:\/\/github\.com\/octocat\/hello-world\/compare\/v0\.9\.0\.\.\.v1\.0\.0\)/)
 })
 
+test('notes mentions each "--contributor" on a "Contributors" line', () => {
+  writeFileSync(join(cwd, 'CONTRIBUTORS.md'), '## [1.0.0] - 2024-01-15\n\n### Added\n\n- Something\n')
+  const { status, stdout } = cli(
+    'notes',
+    '1.0.0',
+    '--file',
+    'CONTRIBUTORS.md',
+    '--contributor',
+    'a',
+    '--contributor=@b',
+  )
+  assert.equal(status, 0)
+  assert.match(stdout, /\nContributors: @a, @b\n/)
+})
+
+test('notes has no "Contributors" line without "--contributor"', () => {
+  writeFileSync(join(cwd, 'NO-CONTRIBUTORS.md'), '## [1.0.0] - 2024-01-15\n\n### Added\n\n- Something\n')
+  const { status, stdout } = cli('notes', '1.0.0', '--file', 'NO-CONTRIBUTORS.md')
+  assert.equal(status, 0)
+  assert.doesNotMatch(stdout, /Contributors/)
+})
+
+// Makes a git repository with one commit for each tag, in the given order, and an "origin" remote.
+function repoWithTags(name, tags) {
+  const repo = join(cwd, name)
+  mkdirSync(repo)
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=octocat', '-c', 'user.email=octocat@example.com', ...args], { cwd: repo })
+  git('init', '-q')
+  git('remote', 'add', 'origin', 'https://github.com/octocat/hello-world.git')
+  for (const tag of tags) {
+    git('commit', '-q', '--allow-empty', '-m', tag)
+    git('tag', tag)
+  }
+  writeFileSync(
+    join(repo, 'CHANGELOG.md'),
+    '## [1.0.0] - 2024-01-15\n\n- Final\n\n## [1.0.0-rc.2] - 2024-01-10\n\n- Second\n\n## [1.0.0-rc.1] - 2024-01-05\n\n- First\n',
+  )
+  return repo
+}
+
+test('notes of a stable release links the full diff from the previous stable tag', () => {
+  const repo = repoWithTags('stable', ['v0.9.0', 'v1.0.0-rc.1', 'v1.0.0-rc.2', 'v1.0.0'])
+  const { status, stdout } = cliIn(repo, 'notes', '1.0.0', '--file', 'CHANGELOG.md')
+  assert.equal(status, 0)
+  assert.ok(stdout.includes('(https://github.com/octocat/hello-world/compare/v0.9.0...v1.0.0)'), stdout)
+})
+
+test('notes of a pre-release links the full diff from the tag before it', () => {
+  const repo = repoWithTags('prerelease', ['v0.9.0', 'v1.0.0-rc.1', 'v1.0.0-rc.2'])
+  const { status, stdout } = cliIn(repo, 'notes', '1.0.0-rc.2', '--file', 'CHANGELOG.md')
+  assert.equal(status, 0)
+  assert.ok(stdout.includes('(https://github.com/octocat/hello-world/compare/v1.0.0-rc.1...v1.0.0-rc.2)'), stdout)
+})
+
+test('notes of a stable release without a previous stable tag links the full diff from the tag before it', () => {
+  const repo = repoWithTags('first-stable', ['v1.0.0-rc.1', 'v1.0.0'])
+  const { status, stdout } = cliIn(repo, 'notes', '1.0.0', '--file', 'CHANGELOG.md')
+  assert.equal(status, 0)
+  assert.ok(stdout.includes('(https://github.com/octocat/hello-world/compare/v1.0.0-rc.1...v1.0.0)'), stdout)
+})
+
+test('"--previous-tag" overrides the previous stable tag', () => {
+  const repo = repoWithTags('override', ['v0.9.0', 'v1.0.0-rc.1', 'v1.0.0'])
+  const { status, stdout } = cliIn(repo, 'notes', '1.0.0', '--file', 'CHANGELOG.md', '--previous-tag', 'v1.0.0-rc.1')
+  assert.equal(status, 0)
+  assert.ok(stdout.includes('(https://github.com/octocat/hello-world/compare/v1.0.0-rc.1...v1.0.0)'), stdout)
+})
+
 test('release and notes accept custom heading templates', () => {
   writeFileSync(join(cwd, 'CUSTOM.md'), '# Changelog\n\n## TBD\n\n### Added\n\n- Something\n')
   const templates = ['--unreleased-heading', 'TBD', '--release-heading', 'Release {version} ({date})']

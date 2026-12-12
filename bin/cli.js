@@ -8,13 +8,16 @@
 //                                      [--style keepachangelog|title-paren|title-paren-suffix]
 //                                      [--release-heading template] [--unreleased-heading text]
 //                                      [--author name] [--previous-tag tag] [--repo-url url]
-//                                      [--published-by text]
+//                                      [--published-by text] [--contributor name]...
 //
 // "--format" defaults to what "--file" looks like ("*.md"/"*.markdown" -> markdown, otherwise
 // adoc). "--style" defaults to "keepachangelog" for markdown and "title-paren" for adoc; see
 // lib/heading-styles.js for what each preset expects. "--release-heading" (with an optional
 // "--unreleased-heading", "Unreleased" by default) replaces "--style" with custom templates,
 // e.g. --release-heading "Release {version} ({date})".
+//
+// "--contributor" can be given more than once: each name is mentioned as "@name" in the release
+// notes. The CLI does not find the contributors itself (no GitHub API call): the caller gives them.
 //
 // Exit codes: 0 on success, 9 on invalid usage (bad command/option, usage printed), 1 on any
 // other error (e.g. changelog file or section not found), reported as a single-line message.
@@ -36,7 +39,7 @@ const USAGE =
   '                                     [--style keepachangelog|title-paren|title-paren-suffix]\n' +
   '                                     [--release-heading template] [--unreleased-heading text]\n' +
   '                                     [--author name] [--previous-tag tag] [--repo-url url]\n' +
-  '                                     [--published-by text]'
+  '                                     [--published-by text] [--contributor name]...'
 
 const COMMANDS = ['release', 'notes']
 
@@ -52,6 +55,7 @@ const OPTIONS = {
   'previous-tag': { type: 'string' },
   'repo-url': { type: 'string' },
   'published-by': { type: 'string' },
+  contributor: { type: 'string', multiple: true },
   help: { type: 'boolean', short: 'h' },
 }
 
@@ -80,6 +84,7 @@ function parseArgs(argv) {
     'published-by': publishedBy,
     'release-heading': releaseHeading,
     'unreleased-heading': unreleasedHeading,
+    contributor: contributors,
     ...options
   } = values
   if (releaseHeading !== undefined && options.style !== undefined) {
@@ -95,7 +100,7 @@ function parseArgs(argv) {
   return {
     command,
     version: normalizeVersion(version),
-    options: { ...options, style, previousTag, repoUrl, publishedBy },
+    options: { ...options, style, previousTag, repoUrl, publishedBy, contributors },
   }
 }
 
@@ -113,6 +118,27 @@ function inferRepoUrl() {
     return match ? `https://github.com/${match[1]}/${match[2]}` : undefined
   } catch {
     return undefined
+  }
+}
+
+// A pre-release (e.g. "1.0.0-rc.1") follows the tag before it. A stable release (e.g. "1.0.0")
+// follows the previous stable tag, so that its "full diff" link also includes the changes of its
+// pre-releases (e.g. "v0.9.0...v1.0.0", not "v1.0.0-rc.1...v1.0.0"). Without a previous stable
+// "v*" tag, a stable release also follows the tag before it.
+function inferPreviousTag(version) {
+  if (!version.includes('-')) {
+    try {
+      const tags = git(['tag', '--merged', `v${version}^`, '--sort=-v:refname', '--list', 'v*']).split('\n')
+      const previousStableTag = tags.find((tag) => tag && !tag.includes('-'))
+      if (previousStableTag) return previousStableTag
+    } catch {
+      // no such tag / not a git repo
+    }
+  }
+  try {
+    return git(['describe', '--abbrev=0', '--tags', `v${version}^`])
+  } catch {
+    // no previous tag exists
   }
 }
 
@@ -152,20 +178,14 @@ async function run(command, version, options) {
       // no such tag / not a git repo
     }
   }
-  let previousTag = options.previousTag
-  if (!previousTag) {
-    try {
-      previousTag = git(['describe', '--abbrev=0', '--tags', `v${version}^`])
-    } catch {
-      // no previous tag exists
-    }
-  }
+  const previousTag = options.previousTag || inferPreviousTag(version)
   const repoUrl = options.repoUrl || inferRepoUrl()
   const notes = await extractReleaseNotes(content, version, {
     author,
     previousTag,
     repoUrl,
     publishedBy: options.publishedBy,
+    contributors: options.contributors,
     format,
     style,
   })

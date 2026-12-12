@@ -89,6 +89,8 @@ Logs: [full diff](https://github.com/octocat/hello-world/compare/v0.9.0...v1.0.0
 
 The "Summary" section is omitted when the release has no summary paragraph. The "full diff" link requires both a previous tag and a repository URL, inferred from git when not given (see <<CLI usage>>).
 
+When you give the contributors of the release (see <<Contributors>>), the "Release meta" section also has a `Contributors: @octocat, @hubot` line.
+
 == Markdown changelogs
 
 A Markdown changelog is used as-is, without conversion, and is selected with the `markdown` format. The CLI infers the format from the `--file` extension: `.md`/`.markdown` is `markdown`, anything else is `adoc`.
@@ -208,7 +210,7 @@ bestikk-changelog notes <version> [--file CHANGELOG.adoc] [--format adoc|markdow
                                   [--style keepachangelog|title-paren|title-paren-suffix]
                                   [--release-heading template] [--unreleased-heading text]
                                   [--author name] [--previous-tag tag] [--repo-url url]
-                                  [--published-by text]
+                                  [--published-by text] [--contributor name]...
 ----
 
 Both commands accept `--file <path>` (default: `CHANGELOG.adoc`), `--format <adoc|markdown>` (default: inferred from `--file`), and `--style <name>` (default: `title-paren` for `adoc`, `keepachangelog` for `markdown`). Instead of `--style`, `--release-heading <template>` and `--unreleased-heading <text>` set custom templates (see <<Custom templates>>).
@@ -218,9 +220,10 @@ Both commands accept `--file <path>` (default: `CHANGELOG.adoc`), `--format <ado
 `notes` accepts:
 
 * `--author <name>`: defaults to `$GITHUB_ACTOR`, or the author of the `v<version>` tag's commit;
-* `--previous-tag <tag>`: defaults to the tag before `v<version>`;
+* `--previous-tag <tag>`: defaults to the previous stable tag for a stable version (see <<Behavior notes>>), and to the tag before `v<version>` for a pre-release;
 * `--repo-url <url>`: defaults to the GitHub URL of the `origin` git remote;
-* `--published-by <text>`: the "Published by" line of the release notes, defaults to `GitHub`; an empty value (`--published-by=`) omits the line.
+* `--published-by <text>`: the "Published by" line of the release notes, defaults to `GitHub`; an empty value (`--published-by=`) omits the line;
+* `--contributor <name>`: a contributor of the release, mentioned as `@name` in the release notes. Give it one time for each contributor (see <<Contributors>>).
 
 The previous tag and the repository URL are used to link the full diff between releases.
 
@@ -248,12 +251,42 @@ const notes = await extractReleaseNotes(content, '1.0.0', {
 })
 ----
 
-Both functions take an optional last argument with `format` (`adoc` or `markdown`), `style` (a preset name or a `+{ unreleased, release }+` template object), and, for `rollUnreleased`, `suffix`. `extractReleaseNotes` also accepts `publishedBy` (defaults to `'GitHub'`; an empty string or `null` omits the "Published by" line).
+Both functions take an optional last argument with `format` (`adoc` or `markdown`), `style` (a preset name or a `+{ unreleased, release }+` template object), and, for `rollUnreleased`, `suffix`. `extractReleaseNotes` also accepts `publishedBy` (defaults to `'GitHub'`; an empty string or `null` omits the "Published by" line), and `contributors`, a list of GitHub user names (see <<Contributors>>).
+
+== Contributors
+
+GitHub shows a "Contributors" block, with the avatars of the users, on the page of a release whose notes mention these users (`@name`).
+The release notes mention the contributors that you give with `--contributor` (or the `contributors` option of `extractReleaseNotes`), on a `Contributors` line of the "Release meta" section:
+
+[source,markdown]
+----
+Contributors: @octocat, @hubot
+----
+
+* A name can start with `@` or not: it is always written with one `@`.
+* Each name is written one time, in the order of the input.
+* Without contributors, there is no `Contributors` line.
+
+bestikk-changelog does not find the contributors itself: it does not call the GitHub API and does not need a token.
+For example, a GitHub Actions workflow can get the authors of the commits of the release with the GitHub CLI, and give them to the `notes` command:
+
+[source,shell]
+----
+contributors=()
+while read -r name; do
+  contributors+=(--contributor "$name")
+done < <(gh api "repos/$GITHUB_REPOSITORY/compare/$PREVIOUS_TAG...v$VERSION" --paginate \
+  --jq '.commits[] | select(.author != null and .author.type != "Bot") | .author.login' | sort -u)
+npx bestikk-changelog notes "$VERSION" --previous-tag "$PREVIOUS_TAG" "${contributors[@]}" > release-notes.md
+----
+
+Each mention sends a notification to the user.
 
 == Behavior notes
 
 * The version can be given with or without a leading `v` (`v1.0.0` is the same as `1.0.0`). Release headings are written as the style dictates, and the git tag is always `v<version>`.
 * `release` refuses to roll the "Unreleased" section into a version that already has a release section, whatever its date (or suffix).
+* The previous tag of a stable version (e.g. `1.0.0`) is the most recent `v*` tag before `v<version>` that is not a pre-release (e.g. `v0.9.0`, not `v1.0.0-rc.1`), so that the "full diff" link also includes the changes of the pre-releases. If there is no such tag, it is the tag before `v<version>`. The previous tag of a pre-release is the tag before `v<version>`.
 * CRLF line endings are supported: `release` writes them back as-is, and `notes` always outputs LF.
 * A `##`/`###` line inside a fenced code block (including AsciiDoc source and literal blocks, converted to fenced code blocks by downdoc) is never mistaken for a release or category heading.
 

@@ -76,10 +76,19 @@ export function splitChangelog(sectionContent) {
   }
 }
 
+// Removes the leading "@" of each name, the empty names and the duplicates, and keeps the order.
+function normalizeContributors(contributors = []) {
+  const names = contributors.map((name) => String(name).trim().replace(/^@+/, '')).filter(Boolean)
+  return [...new Set(names)]
+}
+
 // Formats a release's summary and changelog as GitHub release notes (Markdown).
 // "repoUrl" and "previousTag" are optional; when both are present, a "full diff" link is added.
 // The "Summary" and "Changelog" sections are omitted when empty. "publishedBy" defaults to
 // "GitHub"; pass an empty string (or null) to omit the "Published by" line.
+// "contributors" is a list of GitHub user names, written as "@name" mentions on a "Contributors"
+// line. GitHub shows the avatars of the users that a release mentions. The line is omitted when
+// the list is empty. This library does not find the contributors: the caller gives them.
 export function formatReleaseNotes({
   summary,
   date,
@@ -89,12 +98,15 @@ export function formatReleaseNotes({
   changelog,
   repoUrl,
   publishedBy = 'GitHub',
+  contributors,
   footer = '',
 }) {
   const lines = summary ? ['## Summary', '', summary, ''] : []
   lines.push('## Release meta', '', `Released on: ${date}`)
   if (author) lines.push(`Released by: ${author}`)
   if (publishedBy) lines.push(`Published by: ${publishedBy}`)
+  const names = normalizeContributors(contributors)
+  if (names.length) lines.push(`Contributors: ${names.map((name) => `@${name}`).join(', ')}`)
   if (repoUrl && previousTag) {
     lines.push('', `Logs: [full diff](${repoUrl}/compare/${previousTag}...${currentTag})`)
   }
@@ -109,7 +121,15 @@ export function formatReleaseNotes({
 export async function extractReleaseNotes(
   content,
   version,
-  { author, previousTag, repoUrl, publishedBy, format = 'adoc', style = DEFAULT_STYLE_BY_FORMAT[format] } = {},
+  {
+    author,
+    previousTag,
+    repoUrl,
+    publishedBy,
+    contributors,
+    format = 'adoc',
+    style = DEFAULT_STYLE_BY_FORMAT[format],
+  } = {},
 ) {
   const markdown = await resolveFormat(format).toMarkdown(toLf(content))
   const normalizedVersion = normalizeVersion(version)
@@ -131,6 +151,7 @@ export async function extractReleaseNotes(
     changelog: unmaskFencedCodeBlocks(changelog),
     repoUrl,
     publishedBy,
+    contributors,
   })
   const used = referencedDefinitions(sectionContent, definitions)
   return used.length ? `${notes}\n\n${unmaskFencedCodeBlocks(used.map(({ line }) => line).join('\n'))}` : notes
