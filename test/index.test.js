@@ -73,3 +73,37 @@ test('extractReleaseNotes rejects an unsupported format', async () => {
     /Unsupported changelog format: "yaml"/,
   )
 })
+
+test('formatReleaseNotes mentions the contributors on a "Contributors" line', () => {
+  const notes = formatReleaseNotes({
+    date: '2024-01-15',
+    author: 'octocat',
+    currentTag: 'v1.0.0',
+    changelog: '### Added\n\n* Something',
+    contributors: ['dhendriks', 'wfouche'],
+  })
+  assert.match(notes, /\nPublished by: GitHub\nContributors: @dhendriks, @wfouche\n/)
+})
+
+test('formatReleaseNotes writes each contributor one time, with one "@", in the order of the input', () => {
+  const notes = formatReleaseNotes({
+    date: '2024-01-15',
+    currentTag: 'v1.0.0',
+    changelog: '',
+    contributors: ['@wfouche', 'dhendriks', 'wfouche', ' @@dhendriks ', ''],
+  })
+  assert.match(notes, /\nContributors: @wfouche, @dhendriks$/)
+})
+
+test('formatReleaseNotes omits the "Contributors" line when there is no contributor', () => {
+  const base = { date: '2024-01-15', currentTag: 'v1.0.0', changelog: '' }
+  for (const contributors of [undefined, [], ['', '@']]) {
+    assert.doesNotMatch(formatReleaseNotes({ ...base, contributors }), /Contributors/)
+  }
+})
+
+test('extractReleaseNotes forwards "contributors"', async () => {
+  const content = '## [1.0.0] - 2024-01-15\n\n### Added\n\n- Something\n'
+  const notes = await extractReleaseNotes(content, '1.0.0', { format: 'markdown', contributors: ['octocat'] })
+  assert.match(notes, /\nContributors: @octocat\n/)
+})

@@ -6,6 +6,14 @@ For a detailed view of what has changed, refer to the {uri-repo}/commits/main[co
 
 == Unreleased
 
+=== Added
+
+* `contributors` option of `extractReleaseNotes()` and `--contributor <name>` CLI option: the release notes mention the contributors (`@name`) on a `Contributors` line of the "Release meta" section, so that GitHub shows their avatars on the release page. bestikk-changelog does not find the contributors itself
+
+=== Changed
+
+* `notes` of a stable version (e.g. `1.0.0`) uses the previous stable tag (e.g. `v0.9.0`, not `v1.0.0-rc.1`) as the default previous tag, so that the "full diff" link also includes the changes of the pre-releases
+
 == v1.1.0 (2026-10-24)
 
 === Added
