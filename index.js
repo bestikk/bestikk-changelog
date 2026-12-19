@@ -76,9 +76,23 @@ export function splitChangelog(sectionContent) {
   }
 }
 
-// Removes the leading "@" of each name, the empty names and the duplicates, and keeps the order.
-function normalizeContributors(contributors = []) {
-  const names = contributors.map((name) => String(name).trim().replace(/^@+/, '')).filter(Boolean)
+// A GitHub user name: letters, digits and hyphens, with "_" for the users that an enterprise
+// manages, and a "[bot]" suffix for the apps.
+const GITHUB_LOGIN_RX = /^[a-z\d](?:[a-z\d_-]*[a-z\d])?(?:\[bot\])?$/i
+
+// Accepts a list of names, one name, or nothing (null/undefined). Removes the leading "@" of each
+// name, the empty names and the duplicates, and keeps the order. Throws on a name that is not a
+// GitHub user name (e.g. "John Doe"), because its "@" mention would notify another user.
+function normalizeContributors(contributors) {
+  const names = [contributors ?? []]
+    .flat()
+    .map((name) => String(name).trim().replace(/^@+/, ''))
+    .filter(Boolean)
+  for (const name of names) {
+    if (!GITHUB_LOGIN_RX.test(name)) {
+      throw new Error(`Invalid contributor ${JSON.stringify(name)}: expected a GitHub user name (e.g. "octocat")`)
+    }
+  }
   return [...new Set(names)]
 }
 
@@ -88,7 +102,8 @@ function normalizeContributors(contributors = []) {
 // "GitHub"; pass an empty string (or null) to omit the "Published by" line.
 // "contributors" is a list of GitHub user names, written as "@name" mentions on a "Contributors"
 // line. GitHub shows the avatars of the users that a release mentions. The line is omitted when
-// the list is empty. This library does not find the contributors: the caller gives them.
+// the list is empty, and a name that is not a GitHub user name is an error. This library does not
+// find the contributors: the caller gives them.
 export function formatReleaseNotes({
   summary,
   date,

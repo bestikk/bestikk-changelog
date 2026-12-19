@@ -251,7 +251,7 @@ const notes = await extractReleaseNotes(content, '1.0.0', {
 })
 ----
 
-Both functions take an optional last argument with `format` (`adoc` or `markdown`), `style` (a preset name or a `+{ unreleased, release }+` template object), and, for `rollUnreleased`, `suffix`. `extractReleaseNotes` also accepts `publishedBy` (defaults to `'GitHub'`; an empty string or `null` omits the "Published by" line), and `contributors`, a list of GitHub user names (see <<Contributors>>).
+Both functions take an optional last argument with `format` (`adoc` or `markdown`), `style` (a preset name or a `+{ unreleased, release }+` template object), and, for `rollUnreleased`, `suffix`. `extractReleaseNotes` also accepts `publishedBy` (defaults to `'GitHub'`; an empty string or `null` omits the "Published by" line), and `contributors`, a list of GitHub user names (one name as a string and `null` are also accepted; see <<Contributors>>).
 
 == Contributors
 
@@ -265,6 +265,7 @@ Contributors: @octocat, @hubot
 
 * A name can start with `@` or not: it is always written with one `@`.
 * Each name is written one time, in the order of the input.
+* A name that is not a GitHub user name (e.g. `John Doe`, the name of a git author) is an error, because its mention would notify another user.
 * Without contributors, there is no `Contributors` line.
 
 bestikk-changelog does not find the contributors itself: it does not call the GitHub API and does not need a token.
@@ -286,7 +287,7 @@ Each mention sends a notification to the user.
 
 * The version can be given with or without a leading `v` (`v1.0.0` is the same as `1.0.0`). Release headings are written as the style dictates, and the git tag is always `v<version>`.
 * `release` refuses to roll the "Unreleased" section into a version that already has a release section, whatever its date (or suffix).
-* The previous tag of a stable version (e.g. `1.0.0`) is the most recent `v*` tag before `v<version>` that is not a pre-release (e.g. `v0.9.0`, not `v1.0.0-rc.1`), so that the "full diff" link also includes the changes of the pre-releases. If there is no such tag, it is the tag before `v<version>`. The previous tag of a pre-release is the tag before `v<version>`.
+* The previous tag of a stable version (e.g. `1.0.0`) is the nearest version tag (`v` and a digit, e.g. `v0.9.0`) in the history before `v<version>` that is not a pre-release (e.g. `v0.9.0`, not `v1.0.0-rc.1`), so that the "full diff" link also includes the changes of the pre-releases. If there is no such tag, it is the tag before `v<version>`. The previous tag of a pre-release is the tag before `v<version>`.
 * CRLF line endings are supported: `release` writes them back as-is, and `notes` always outputs LF.
 * A `##`/`###` line inside a fenced code block (including AsciiDoc source and literal blocks, converted to fenced code blocks by downdoc) is never mistaken for a release or category heading.
 

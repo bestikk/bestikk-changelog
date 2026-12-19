@@ -87,6 +87,14 @@ test('notes mentions each "--contributor" on a "Contributors" line', () => {
   assert.match(stdout, /\nContributors: @a, @b\n/)
 })
 
+test('notes refuses a "--contributor" that is not a GitHub user name', () => {
+  writeFileSync(join(cwd, 'BAD-CONTRIBUTOR.md'), '## [1.0.0] - 2024-01-15\n\n### Added\n\n- Something\n')
+  const { status, stdout, stderr } = cli('notes', '1.0.0', '--file', 'BAD-CONTRIBUTOR.md', '--contributor', 'John Doe')
+  assert.equal(status, 1)
+  assert.equal(stdout, '')
+  assert.match(stderr, /Invalid contributor "John Doe"/)
+})
+
 test('notes has no "Contributors" line without "--contributor"', () => {
   writeFileSync(join(cwd, 'NO-CONTRIBUTORS.md'), '## [1.0.0] - 2024-01-15\n\n### Added\n\n- Something\n')
   const { status, stdout } = cli('notes', '1.0.0', '--file', 'NO-CONTRIBUTORS.md')
@@ -115,6 +123,13 @@ function repoWithTags(name, tags) {
 
 test('notes of a stable release links the full diff from the previous stable tag', () => {
   const repo = repoWithTags('stable', ['v0.9.0', 'v1.0.0-rc.1', 'v1.0.0-rc.2', 'v1.0.0'])
+  const { status, stdout } = cliIn(repo, 'notes', '1.0.0', '--file', 'CHANGELOG.md')
+  assert.equal(status, 0)
+  assert.ok(stdout.includes('(https://github.com/octocat/hello-world/compare/v0.9.0...v1.0.0)'), stdout)
+})
+
+test('notes of a stable release uses the nearest stable tag of the history, not the highest one', () => {
+  const repo = repoWithTags('nearest', ['v2024.1', 'v0.9.0', 'verified', 'v1.0.0-rc.1', 'v1.0.0'])
   const { status, stdout } = cliIn(repo, 'notes', '1.0.0', '--file', 'CHANGELOG.md')
   assert.equal(status, 0)
   assert.ok(stdout.includes('(https://github.com/octocat/hello-world/compare/v0.9.0...v1.0.0)'), stdout)

@@ -97,8 +97,35 @@ test('formatReleaseNotes writes each contributor one time, with one "@", in the 
 
 test('formatReleaseNotes omits the "Contributors" line when there is no contributor', () => {
   const base = { date: '2024-01-15', currentTag: 'v1.0.0', changelog: '' }
-  for (const contributors of [undefined, [], ['', '@']]) {
+  for (const contributors of [undefined, null, [], ['', '@'], '']) {
     assert.doesNotMatch(formatReleaseNotes({ ...base, contributors }), /Contributors/)
+  }
+})
+
+test('formatReleaseNotes accepts one contributor as a string', () => {
+  const notes = formatReleaseNotes({
+    date: '2024-01-15',
+    currentTag: 'v1.0.0',
+    changelog: '',
+    contributors: '@octocat',
+  })
+  assert.match(notes, /\nContributors: @octocat$/)
+})
+
+test('formatReleaseNotes accepts the user names of apps and of enterprise managed users', () => {
+  const notes = formatReleaseNotes({
+    date: '2024-01-15',
+    currentTag: 'v1.0.0',
+    changelog: '',
+    contributors: ['dependabot[bot]', 'octocat_acme', 'a-b'],
+  })
+  assert.match(notes, /\nContributors: @dependabot\[bot\], @octocat_acme, @a-b$/)
+})
+
+test('formatReleaseNotes refuses a contributor that is not a GitHub user name', () => {
+  const base = { date: '2024-01-15', currentTag: 'v1.0.0', changelog: '' }
+  for (const name of ['John Doe', 'a, b', 'octocat\n## Injected', '-octocat', 'octocat-', 'octo/cat']) {
+    assert.throws(() => formatReleaseNotes({ ...base, contributors: [name] }), /Invalid contributor/, name)
   }
 })
 

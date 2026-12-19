@@ -128,11 +128,10 @@ function inferRepoUrl() {
 function inferPreviousTag(version) {
   if (!version.includes('-')) {
     try {
-      const tags = git(['tag', '--merged', `v${version}^`, '--sort=-v:refname', '--list', 'v*']).split('\n')
-      const previousStableTag = tags.find((tag) => tag && !tag.includes('-'))
-      if (previousStableTag) return previousStableTag
+      // git walks the history, so this is the nearest stable version tag, not the highest one
+      return git(['describe', '--abbrev=0', '--tags', '--match', 'v[0-9]*', '--exclude', '*-*', `v${version}^`])
     } catch {
-      // no such tag / not a git repo
+      // no previous stable tag / no such tag / not a git repo
     }
   }
   try {
