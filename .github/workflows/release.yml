@@ -1,4 +1,6 @@
 name: Release
+# Title of the run in the Actions tab, e.g. "Release 1.2.0"
+run-name: Release ${{ inputs.version }}
 
 on:
   workflow_dispatch:
