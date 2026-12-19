@@ -6,6 +6,8 @@ For a detailed view of what has changed, refer to the {uri-repo}/commits/main[co
 
 == Unreleased
 
+== v1.2.0 (2026-12-19)
+
 === Added
 
 * `contributors` option of `extractReleaseNotes()` and `--contributor <name>` CLI option: the release notes mention the contributors (`@name`) on a `Contributors` line of the "Release meta" section, so that GitHub shows their avatars on the release page. bestikk-changelog does not find the contributors itself
